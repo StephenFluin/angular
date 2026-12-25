@@ -66465,7 +66465,7 @@ async function getDeployments() {
 
 // .github/actions/deploy-docs-site/lib/sitemap.mjs
 import { join as join4 } from "node:path";
-import { readFile as readFile2, writeFile as writeFile4 } from "node:fs/promises";
+import { readFile as readFile2, rm as rm3, writeFile as writeFile4 } from "node:fs/promises";
 async function generateSitemap(deployment, distDir) {
   const lastModifiedTimestamp = (/* @__PURE__ */ new Date()).toISOString();
   const { routes } = JSON.parse(await readFile2(join4(distDir, "prerendered-routes.json"), "utf-8"));
@@ -66481,6 +66481,23 @@ async function generateSitemap(deployment, distDir) {
   </urlset>`;
   await writeFile4(join4(distDir, "browser", "sitemap.xml"), sitemap, "utf-8");
   console.log(`Generated sitemap with ${routePaths.length} entries.`);
+  await addSitemapToRobotsFile(joinUrlParts(deployment.servingUrl, "sitemap.xml"), distDir);
+}
+async function addSitemapToRobotsFile(sitemapUrl, distDir) {
+  const robotsPath = join4(distDir, "browser", "robots.txt");
+  let robots;
+  try {
+    robots = await readFile2(robotsPath, "utf-8");
+  } catch {
+    console.log("No robots.txt found in the build output, skipping the sitemap reference.");
+    return;
+  }
+  await rm3(robotsPath);
+  await writeFile4(robotsPath, `${robots.trimEnd()}
+
+Sitemap: ${sitemapUrl}
+`, "utf-8");
+  console.log(`Added the sitemap reference to robots.txt.`);
 }
 function joinUrlParts(...parts) {
   const normalizeParts = [];

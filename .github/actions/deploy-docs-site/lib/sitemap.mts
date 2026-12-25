@@ -1,6 +1,6 @@
 import {Deployment} from './deployments.mjs';
 import {join} from 'node:path';
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, rm, writeFile} from 'node:fs/promises';
 
 export async function generateSitemap(deployment: Deployment, distDir: string): Promise<void> {
   /** Timestamp string used to of the last file update. */
@@ -37,6 +37,33 @@ export async function generateSitemap(deployment: Deployment, distDir: string): 
   await writeFile(join(distDir, 'browser', 'sitemap.xml'), sitemap, 'utf-8');
 
   console.log(`Generated sitemap with ${routePaths.length} entries.`);
+
+  await addSitemapToRobotsFile(joinUrlParts(deployment.servingUrl, 'sitemap.xml'), distDir);
+}
+
+/**
+ * Points crawlers at the generated sitemap from the `robots.txt` file of the deployment.
+ *
+ * The line is added at deploy time, rather than in the source file, because every documentation
+ * site (angular.dev, next.angular.dev, vXX.angular.dev) is served from its own URL.
+ */
+async function addSitemapToRobotsFile(sitemapUrl: string, distDir: string): Promise<void> {
+  const robotsPath = join(distDir, 'browser', 'robots.txt');
+
+  let robots: string;
+  try {
+    robots = await readFile(robotsPath, 'utf-8');
+  } catch {
+    console.log('No robots.txt found in the build output, skipping the sitemap reference.');
+    return;
+  }
+
+  // The file in the build output can be a symlink into the read-only Bazel output tree, so it is
+  // replaced instead of being modified in place.
+  await rm(robotsPath);
+  await writeFile(robotsPath, `${robots.trimEnd()}\n\nSitemap: ${sitemapUrl}\n`, 'utf-8');
+
+  console.log(`Added the sitemap reference to robots.txt.`);
 }
 
 function joinUrlParts(...parts: string[]): string {
